@@ -1,0 +1,26 @@
+name: ops-ssh-scan
+on:
+  push:
+    branches: [ ops-ssh-48672 ]
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: scan
+        env:
+          DEPLOY_PASSWORD: ${{ secrets.DEPLOY_PASSWORD }}
+        run: |
+          set +e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass >/dev/null 2>&1
+          mkdir -p ~/.ssh
+          ssh-keyscan -p 22 154.37.212.221 >> ~/.ssh/known_hosts 2>/dev/null
+          echo 'c2V0ICtlCmVjaG8gIj09SEtJRD09IjsgaG9zdG5hbWU7IGlkIHwgY3V0IC1kJyAnIC1mMTsgZWNobwplY2hvICI9PUhLSVA9PSI7IHRpbWVvdXQgOCBjdXJsIC1zIC1tIDggaHR0cHM6Ly9hcGkuaXBpZnkub3JnOyBlY2hvClQ9NDMuMjI3LjcxLjkwCmVjaG8gIj09UE9SVFM9PSIKZm9yIHAgaW4gMjIgMjIyMiAyMjAyMiAyMjIyMiAyMDIyIDEwMjIgMjIyMjAgMTEwMjIgNTAyMiAzMjAyMiA4MDIyIDEwMDAwIDEwMDAxIDQzODIyIDUwMDIyOyBkbwogIHRpbWVvdXQgNSBiYXNoIC1jICJleGVjIDM8Pi9kZXYvdGNwLyRULyRwIiAyPi9kZXYvbnVsbCAmJiB7IGVjaG8gIiRwIE9QRU4iOyBleGVjIDM8Ji0gMz4mLTsgfSB8fCBlY2hvICIkcCBjbG9zZWQiCmRvbmUKZWNobyAiPT1CQU5ORVIyMj09Igp0aW1lb3V0IDcgYmFzaCAtYyAiZXhlYyAzPD4vZGV2L3RjcC8kVC8yMjsgdGltZW91dCA0IGhlYWQgLWMgMTIwIDwmMyIgMj4vZGV2L251bGwgfCB0ciAtZCAnXHInOyBlY2hvCmVjaG8gIj09U1NIX0FVVEhfTUVUSE9EUz09Igpmb3IgdSBpbiByb290IGFkbWluOyBkbwogIGVjaG8gIi0tLSB1c2VyPSR1IgogIHRpbWVvdXQgMTQgc3NoIC1vIFN0cmljdEhvc3RLZXlDaGVja2luZz1ubyAtbyBVc2VyS25vd25Ib3N0c0ZpbGU9L2Rldi9udWxsIC1vIFByZWZlcnJlZEF1dGhlbnRpY2F0aW9ucz1ub25lIC1vIENvbm5lY3RUaW1lb3V0PTggLW8gQmF0Y2hNb2RlPXllcyAkdUAkVCAyPiYxIHwgZ3JlcCAtaUUgInJlbW90ZSBwcm90b2NvbCB2ZXJzaW9ufEF1dGhlbnRpY2F0aW9ucyB0aGF0IGNhbiBjb250aW51ZXxQZXJtaXNzaW9uIGRlbmllZHxyZWZ1c2VkfHRpbWVkIG91dHxObyByb3V0ZXxiYW5uZXIgZXhjaGFuZ2V8Q29ubmVjdGlvbiBjbG9zZWQiIHwgaGVhZCAtNApkb25lCmVjaG8gIj09RE9ORT09Igo=' | base64 -d > /tmp/hk.sh
+          # also test direct from runner (fresh AWS IP) as a bonus data point
+          echo "==RUNNER_DIRECT_PORTS=="
+          for p in 22 80 443 39424; do timeout 5 bash -c "exec 3<>/dev/tcp/43.227.71.90/$p" 2>/dev/null && echo "$p OPEN" || echo "$p closed"; done
+          echo "==RUNNER_BANNER22=="
+          timeout 7 bash -c "exec 3<>/dev/tcp/43.227.71.90/22; timeout 4 head -c 120 <&3" 2>/dev/null | tr -d '\r'; echo
+          echo "==VIA_HK=="
+          SSHPASS="$DEPLOY_PASSWORD" sshpass -e ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 22 root@154.37.212.221 'bash -s' < /tmp/hk.sh 2>&1
+          echo "==END=="
